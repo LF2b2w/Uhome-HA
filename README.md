@@ -12,7 +12,7 @@ Home Assistant control for U-Tec locks, lights, switches, and sensors through th
 ## What you get
 
 - Lock, unlock, and passage-mode state
-- Lock mode control (Normal, Passage, Locked) through a select entity per lock
+- Lock mode control (Normal, Passage) through a select entity per lock
 - Door state, when the lock has a door sensor
 - Battery level and battery status
 - On and off for switches, plugs, and bulbs that expose the switch capability
@@ -30,7 +30,7 @@ With optimistic lock updates enabled, a lock or unlock command is shown immediat
 
 ## Lock mode
 
-Each lock gets a `select` entity named `<lock> Lock mode` with the options Normal, Passage, and Locked. Choosing an option sends the OpenAPI `st.lock` command `setMode` (0 = Normal, 1 = Passage, 2 = Locked), then refreshes the lock's state. The current option comes from the lock's reported `lockMode`; it is unknown until the API reports one.
+Each lock gets a `select` entity named `<lock> Lock mode` with the options Normal and Passage. Choosing an option sends the OpenAPI `st.lock` command `setMode` (0 = Normal, 1 = Passage) through `utec-client`, then refreshes the lock's state. The current option comes from the lock's reported `lockMode`; it is unknown until the API reports one, and also while a lock is in the API's third mode, Locked (2). Locked is not offered yet because its behavior hasn't been confirmed on hardware.
 
 Passage keeps the lock unlocked and stops auto-lock, which is useful on locks whose auto-lock cannot be turned off. A lock in Passage ignores lock and unlock commands, so set it back to Normal before locking it. For example, an automation that locks up at night should select Normal first, then call `lock.lock`.
 

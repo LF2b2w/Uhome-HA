@@ -1,4 +1,4 @@
-"""Support for Uhome lock mode selection (Normal / Passage / Locked)."""
+"""Support for Uhome lock mode selection (Normal / Passage)."""
 
 import logging
 from typing import cast
@@ -11,7 +11,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from utec_client.devices.device_const import DeviceCapability, DeviceCommand, LockMode
+from utec_client.devices.device_const import LOCK_MODE_LABELS, LockMode
 from utec_client.devices.lock import Lock as UhomeLock
 from utec_client.exceptions import DeviceError
 
@@ -20,17 +20,15 @@ from .coordinator import UhomeDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-# Option labels match utec_client's Lock.lock_mode strings, so the current
-# option can be read straight from the device without another mapping.
-LOCK_MODE_OPTIONS: dict[str, LockMode] = {
-    "Normal": LockMode.NORMAL,
-    "Passage": LockMode.PASSAGE,
-    "Locked": LockMode.LOCKED,
-}
+# Modes offered in the select. LockMode.LOCKED is left out until its behavior
+# is confirmed on hardware; not every lock model necessarily supports it.
+SUPPORTED_LOCK_MODES: tuple[LockMode, ...] = (LockMode.NORMAL, LockMode.PASSAGE)
 
-# OpenAPI st.lock command: setMode(mode), mode = enum[0, 1, 2].
-# https://doc.api.u-tec.com/ -> Device Control Command -> Lock Mode Setting
-SET_MODE_COMMAND = "setMode"
+# Labels come from utec_client, so they always match Lock.lock_mode and the
+# current option can be read straight from the device.
+LOCK_MODE_OPTIONS: dict[str, LockMode] = {
+    LOCK_MODE_LABELS[mode]: mode for mode in SUPPORTED_LOCK_MODES
+}
 
 
 async def async_setup_entry(
@@ -104,14 +102,9 @@ class UhomeLockModeSelect(CoordinatorEntity, SelectEntity):
         """Set the lock's working mode."""
         if option not in LOCK_MODE_OPTIONS:
             raise HomeAssistantError(f"Unsupported lock mode: {option}")
-        command = DeviceCommand(
-            capability=DeviceCapability.LOCK,
-            name=SET_MODE_COMMAND,
-            arguments={"mode": int(LOCK_MODE_OPTIONS[option])},
-        )
         _LOGGER.debug("Setting lock mode of %s to %s", self._device.device_id, option)
         try:
-            await self._device.send_command(command)
+            await self._device.set_mode(LOCK_MODE_OPTIONS[option])
         except DeviceError as err:
             _LOGGER.error(
                 "Failed to set lock mode of %s: %s", self._device.device_id, err

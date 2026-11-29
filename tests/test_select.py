@@ -4,7 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
-from utec_client.devices.device_const import DeviceCapability, DeviceCommand
+from utec_client.devices.device_const import LockMode
+from utec_client.devices.lock import Lock
 from utec_client.exceptions import DeviceError
 
 from custom_components.u_tec.const import DOMAIN
@@ -21,7 +22,6 @@ def coord_with_lock(hass):
     entry = make_config_entry()
     entry.add_to_hass(hass)
     lock = make_fake_lock("lock-1", lock_mode="Normal")
-    lock.send_command = AsyncMock(return_value=None)
     coord = MagicMock()
     coord.devices = {"lock-1": lock}
     coord.config_entry = entry
@@ -36,10 +36,10 @@ def test_unique_id_name_and_options(coord_with_lock):
     ent = UhomeLockModeSelect(coord, "lock-1")
     assert ent.unique_id == f"{DOMAIN}_lock_mode_lock-1"
     assert ent.name == "Fake Lock Lock mode"
-    assert ent.options == ["Normal", "Passage", "Locked"]
+    assert ent.options == ["Normal", "Passage"]
 
 
-@pytest.mark.parametrize("mode", ["Normal", "Passage", "Locked"])
+@pytest.mark.parametrize("mode", ["Normal", "Passage"])
 def test_current_option_reflects_device(coord_with_lock, mode):
     coord, lock = coord_with_lock
     lock.lock_mode = mode
@@ -47,7 +47,7 @@ def test_current_option_reflects_device(coord_with_lock, mode):
     assert ent.current_option == mode
 
 
-@pytest.mark.parametrize("mode", [None, "normal", "Unknown"])
+@pytest.mark.parametrize("mode", [None, "normal", "Unknown", "Locked"])
 def test_current_option_unknown_is_none(coord_with_lock, mode):
     coord, lock = coord_with_lock
     lock.lock_mode = mode
@@ -56,42 +56,21 @@ def test_current_option_unknown_is_none(coord_with_lock, mode):
 
 
 @pytest.mark.parametrize(
-    ("option", "value"), [("Normal", 0), ("Passage", 1), ("Locked", 2)]
+    ("option", "mode"), [("Normal", LockMode.NORMAL), ("Passage", LockMode.PASSAGE)]
 )
-async def test_select_option_sends_set_mode(coord_with_lock, option, value):
+async def test_select_option_calls_set_mode(coord_with_lock, option, mode):
     coord, lock = coord_with_lock
     ent = UhomeLockModeSelect(coord, "lock-1")
 
     await ent.async_select_option(option)
 
-    lock.send_command.assert_awaited_once_with(
-        DeviceCommand(
-            capability=DeviceCapability.LOCK,
-            name="setMode",
-            arguments={"mode": value},
-        )
-    )
+    lock.set_mode.assert_awaited_once_with(mode)
     coord.async_request_refresh.assert_awaited_once()
-
-
-async def test_set_mode_payload_matches_openapi(coord_with_lock):
-    """The command dict must match the OpenAPI 'Lock Mode Setting' example."""
-    coord, lock = coord_with_lock
-    ent = UhomeLockModeSelect(coord, "lock-1")
-
-    await ent.async_select_option("Passage")
-
-    sent: DeviceCommand = lock.send_command.await_args.args[0]
-    assert sent.to_dict() == {
-        "capability": "st.lock",
-        "name": "setMode",
-        "arguments": {"mode": 1},
-    }
 
 
 async def test_select_option_device_error_raises(coord_with_lock):
     coord, lock = coord_with_lock
-    lock.send_command.side_effect = DeviceError("boom")
+    lock.set_mode.side_effect = DeviceError("boom")
     ent = UhomeLockModeSelect(coord, "lock-1")
 
     with pytest.raises(HomeAssistantError, match="Failed to set lock mode"):
@@ -99,13 +78,14 @@ async def test_select_option_device_error_raises(coord_with_lock):
     coord.async_request_refresh.assert_not_awaited()
 
 
-async def test_select_unsupported_option_raises(coord_with_lock):
+@pytest.mark.parametrize("option", ["Vacation", "Locked"])
+async def test_select_unsupported_option_raises(coord_with_lock, option):
     coord, lock = coord_with_lock
     ent = UhomeLockModeSelect(coord, "lock-1")
 
     with pytest.raises(HomeAssistantError, match="Unsupported lock mode"):
-        await ent.async_select_option("Vacation")
-    lock.send_command.assert_not_awaited()
+        await ent.async_select_option(option)
+    lock.set_mode.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -147,7 +127,33 @@ async def test_setup_entry_adds_only_locks_and_new_devices(hass, coord_with_lock
     ]
 
 
-def test_options_cover_every_api_mode():
-    from utec_client.devices.device_const import LockMode
+def test_options_are_library_labels():
+    assert LOCK_MODE_OPTIONS == {"Normal": LockMode.NORMAL, "Passage": LockMode.PASSAGE}
 
-    assert set(LOCK_MODE_OPTIONS.values()) == set(LockMode)
+
+@pytest.mark.parametrize(
+    ("raw", "expected"), [(0, "Normal"), (1, "Passage"), (2, None), (None, None)]
+)
+def test_current_option_with_real_client_lock(mock_uhome_api, raw, expected):
+    """Read lockMode through the real pinned utec_client Lock, not a fake."""
+    lock = Lock(
+        {
+            "id": "lock-1",
+            "name": "Test lock",
+            "handleType": "utec-lock",
+            "category": "lock",
+            "deviceInfo": {},
+            "attributes": {},
+        },
+        mock_uhome_api,
+    )
+    states = [{"capability": "st.healthCheck", "name": "status", "value": "Online"}]
+    if raw is not None:
+        states.append({"capability": "st.lock", "name": "lockMode", "value": raw})
+    lock._state_data = {"states": states}
+    coord = MagicMock()
+    coord.devices = {"lock-1": lock}
+
+    ent = UhomeLockModeSelect(coord, "lock-1")
+
+    assert ent.current_option == expected
