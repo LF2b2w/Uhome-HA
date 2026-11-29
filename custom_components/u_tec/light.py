@@ -28,6 +28,7 @@ from .const import (
     DOMAIN,
     OPTIMISTIC_TIMEOUT,
     SIGNAL_DEVICE_UPDATE,
+    SIGNAL_NEW_DEVICE,
     is_optimistic_enabled,
     push_asserts_state,
 )
@@ -56,10 +57,24 @@ async def async_setup_entry(
         "coordinator"
     ]
 
-    async_add_entities(
-        UhomeLightEntity(coordinator, device_id)
-        for device_id, device in coordinator.devices.items()
-        if isinstance(device, UhomeLight)
+    added: set[str] = set()
+
+    @callback
+    def _add_new_lights() -> None:
+        # Devices can be discovered after setup, e.g. when the API was failing
+        # at startup and a later discovery run finds them. Add each one once.
+        new_entities = []
+        for device_id, device in coordinator.devices.items():
+            if not isinstance(device, UhomeLight) or device_id in added:
+                continue
+            added.add(device_id)
+            new_entities.append(UhomeLightEntity(coordinator, device_id))
+        if new_entities:
+            async_add_entities(new_entities)
+
+    _add_new_lights()
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_NEW_DEVICE, _add_new_lights)
     )
 
 

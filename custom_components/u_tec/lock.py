@@ -22,6 +22,7 @@ from .const import (
     OPTIMISTIC_TIMEOUT,
     SIGNAL_ADAPTIVE_POLL,
     SIGNAL_DEVICE_UPDATE,
+    SIGNAL_NEW_DEVICE,
     is_adaptive_aggressive_enabled,
     is_optimistic_enabled,
 )
@@ -51,10 +52,24 @@ async def async_setup_entry(
         "coordinator"
     ]
 
-    async_add_entities(
-        UhomeLockEntity(coordinator, device_id)
-        for device_id, device in coordinator.devices.items()
-        if isinstance(device, UhomeLock)
+    added: set[str] = set()
+
+    @callback
+    def _add_new_locks() -> None:
+        # Devices can be discovered after setup, e.g. when the API was failing
+        # at startup and a later discovery run finds them. Add each one once.
+        new_entities = []
+        for device_id, device in coordinator.devices.items():
+            if not isinstance(device, UhomeLock) or device_id in added:
+                continue
+            added.add(device_id)
+            new_entities.append(UhomeLockEntity(coordinator, device_id))
+        if new_entities:
+            async_add_entities(new_entities)
+
+    _add_new_locks()
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_NEW_DEVICE, _add_new_locks)
     )
 
 
