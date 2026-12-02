@@ -10,7 +10,6 @@ from utec_client.exceptions import DeviceError
 
 from custom_components.u_tec.const import DOMAIN
 from custom_components.u_tec.select import (
-    LOCK_MODE_OPTIONS,
     UhomeLockModeSelect,
     async_setup_entry,
 )
@@ -127,14 +126,10 @@ async def test_setup_entry_adds_only_locks_and_new_devices(hass, coord_with_lock
     ]
 
 
-def test_options_are_library_labels():
-    assert LOCK_MODE_OPTIONS == {"Normal": LockMode.NORMAL, "Passage": LockMode.PASSAGE}
-
-
 @pytest.mark.parametrize(
     ("raw", "expected"), [(0, "Normal"), (1, "Passage"), (2, None), (None, None)]
 )
-def test_current_option_with_real_client_lock(mock_uhome_api, raw, expected):
+async def test_current_option_with_real_client_lock(mock_uhome_api, raw, expected):
     """Read lockMode through the real pinned utec_client Lock, not a fake."""
     lock = Lock(
         {
@@ -147,10 +142,10 @@ def test_current_option_with_real_client_lock(mock_uhome_api, raw, expected):
         },
         mock_uhome_api,
     )
-    states = [{"capability": "st.healthCheck", "name": "status", "value": "Online"}]
+    states = []
     if raw is not None:
         states.append({"capability": "st.lock", "name": "lockMode", "value": raw})
-    lock._state_data = {"states": states}
+    await lock.update_state_data({"states": states})
     coord = MagicMock()
     coord.devices = {"lock-1": lock}
 

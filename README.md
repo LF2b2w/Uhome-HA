@@ -30,7 +30,7 @@ With optimistic lock updates enabled, a lock or unlock command is shown immediat
 
 ## Lock mode
 
-Each lock gets a `select` entity named `<lock> Lock mode` with the options Normal and Passage. Choosing an option sends the OpenAPI `st.lock` command `setMode` (0 = Normal, 1 = Passage) through `utec-client`, then refreshes the lock's state. The current option comes from the lock's reported `lockMode`; it is unknown until the API reports one, and also while a lock is in the API's third mode, Locked (2). Locked is not offered yet because its behavior hasn't been confirmed on hardware.
+Each lock gets a `select` entity named `<lock> Lock mode` with the options Normal and Passage. Choosing an option sends the OpenAPI `st.lock` command `setMode` (0 = Normal, 1 = Passage) through `utec-client`, then refreshes the lock's state. The current option comes from the lock's reported `lockMode`. It shows as unknown until the API reports a mode, or while the lock is in the API's third mode, Locked (2), which isn't offered yet because its behavior hasn't been confirmed on hardware.
 
 Passage keeps the lock unlocked and stops auto-lock, which is useful on locks whose auto-lock cannot be turned off. A lock in Passage ignores lock and unlock commands, so set it back to Normal before locking it. For example, an automation that locks up at night should select Normal first, then call `lock.lock`.
 
