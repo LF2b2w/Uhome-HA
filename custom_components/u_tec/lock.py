@@ -13,6 +13,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
+from utec_client.devices.device_const import LOCK_MODE_LABELS, LockMode
 from utec_client.devices.lock import Lock as UhomeLock
 from utec_client.exceptions import DeviceError
 
@@ -37,9 +38,9 @@ _LOGGER = logging.getLogger(__name__)
 # the light/switch fixes mirror this logic but are unverified on live
 # hardware. https://github.com/LF2b2w/Uhome-HA/issues/58
 
-# utec_client maps LockMode.PASSAGE -> "Passage" (devices/lock.py::lock_mode).
-# In this mode the device ignores lock/unlock commands outright.
-PASSAGE_MODE = "Passage"
+# Label utec_client's Lock.lock_mode reports for Passage mode. In this mode the
+# device ignores lock/unlock commands outright.
+PASSAGE_MODE = LOCK_MODE_LABELS[LockMode.PASSAGE]
 
 
 async def async_setup_entry(

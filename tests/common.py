@@ -131,6 +131,7 @@ def make_fake_lock(
     mock.supported_capabilities = {"st.lock"}
     mock.lock = AsyncMock(return_value=None)
     mock.unlock = AsyncMock(return_value=None)
+    mock.set_mode = AsyncMock(return_value=None)
     mock.update = AsyncMock(return_value=None)
     mock.update_state_data = AsyncMock(return_value=None)
     mock.get_state_data = MagicMock(

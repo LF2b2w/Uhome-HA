@@ -12,6 +12,7 @@ Home Assistant control for U-Tec locks, lights, switches, and sensors through th
 ## What you get
 
 - Lock, unlock, and passage-mode state
+- Lock mode control (Normal, Passage) through a select entity per lock
 - Door state, when the lock has a door sensor
 - Battery level and battery status
 - On and off for switches, plugs, and bulbs that expose the switch capability
@@ -26,6 +27,12 @@ The U-Tec API does not currently expose Wi-Fi bridge modules or Air Portal devic
 The lock entity shows locked or unlocked only when the API reports a recognized state. If that report is missing or unrecognized, Home Assistant shows the lock as unknown rather than assuming it is unlocked, provided the device and coordinator are available. Missing or offline device health makes the entity unavailable, even when a lock position is present. An available lock reporting a jammed condition shows Home Assistant's jammed state, which takes precedence over an unknown position. The diagnostic `lock_state` attribute remains the device's raw reported state.
 
 With optimistic lock updates enabled, a lock or unlock command is shown immediately while the integration waits for device confirmation. A matching report confirms it; an unknown or partial report neither confirms nor contradicts it. Optimism is bounded by the integration's existing grace period and may also be cleared by a definite contradictory push. Updates are callback-driven, so this is not a promise of an exact timer or webhook delivery time.
+
+## Lock mode
+
+Each lock gets a `select` entity named `<lock> Lock mode` with the options Normal and Passage. Choosing an option sends the OpenAPI `st.lock` command `setMode` (0 = Normal, 1 = Passage) through `utec-client`, then refreshes the lock's state. The current option comes from the lock's reported `lockMode`. It shows as unknown until the API reports a mode, or while the lock is in the API's third mode, Locked (2), which isn't offered yet because its behavior hasn't been confirmed on hardware.
+
+Passage keeps the lock unlocked and stops auto-lock, which is useful on locks whose auto-lock cannot be turned off. A lock in Passage ignores lock and unlock commands, so set it back to Normal before locking it. For example, an automation that locks up at night should select Normal first, then call `lock.lock`.
 
 ## Adaptive Aggressive
 
