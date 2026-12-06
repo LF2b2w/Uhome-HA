@@ -1,5 +1,6 @@
 """Tests for UhomeDoorSensor."""
 
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
@@ -81,7 +82,11 @@ async def test_async_setup_entry_adds_door_sensor_for_new_lock(hass):
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"coordinator": coord}
     added = []
 
-    await async_setup_entry(hass, entry, lambda entities: added.extend(list(entities)))
+    def _add(entities):
+        assert asyncio.get_running_loop() is hass.loop
+        added.extend(entities)
+
+    await async_setup_entry(hass, entry, _add)
     coord.devices["lock-2"] = make_fake_lock("lock-2", has_door_sensor=True)
     async_dispatcher_send(hass, SIGNAL_NEW_DEVICE)
     await hass.async_block_till_done()
